@@ -164,7 +164,7 @@
 
 <!-- Done -->
 <section id="done" class="screen">
-  <h2>Time to go!</h2>
+  <h2>Let's go!</h2>
   <button class="ghost" id="againBtn">Done</button>
 </section>
 
@@ -775,7 +775,7 @@ function tick() {
 
 function finish() {
   running = false; cancelAnimationFrame(raf); clearInterval(iv); iv = 0;
-  document.title = 'Time to go! · Get-Ready Timer';
+  document.title = "Let's go! · Get-Ready Timer";
   show('done'); releaseWake();
   const c = ctx; closeTimer = setTimeout(() => { if (ctx === c) teardown(); }, 7000);
 }
