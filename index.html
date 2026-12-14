@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#15132b">
 <title>Get-Ready Timer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Get Ready">
 <style>
   :root{
     --bg:#15132b; --fg:#f7f2e8; --muted:#9a95b8; --chip:#25223f; --chip-hover:#2f2b4f;
@@ -807,6 +814,11 @@ $('stopBtn').addEventListener('click', () => { teardown(); releaseWake(); show('
 $('againBtn').addEventListener('click', () => { teardown(); show('setup'); renderSetup(); });
 
 renderSetup();
+
+// Installable app (PWA): offline support
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 </script>
 </body>
 </html>
