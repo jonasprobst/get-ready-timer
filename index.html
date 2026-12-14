@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15132b">
+<title>Get-Ready Timer</title>
+<style>
+  :root{
+    --bg:#15132b; --fg:#f7f2e8; --muted:#9a95b8; --chip:#25223f; --chip-hover:#2f2b4f;
+    --accent:#ffb547; --accent-fg:#221700;
+  }
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent; display:flex; flex-direction:column;
+    user-select:none; -webkit-user-select:none;
+  }
+  button{font:inherit;color:inherit;cursor:pointer}
+  .screen{
+    flex:1; display:none; flex-direction:column; align-items:center; justify-content:center;
+    gap:26px; padding:28px max(20px,env(safe-area-inset-left)) calc(28px + env(safe-area-inset-bottom));
+  }
+  .screen.on{display:flex}
+  #setup{justify-content:flex-start;gap:20px}
+  #setup>:first-child{margin-top:auto}
+  #setup>:last-child{margin-bottom:auto}
+  h1{font-size:.85rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .group{width:100%;max-width:460px;display:flex;flex-direction:column;gap:10px}
+  .label{font-size:.85rem;color:var(--muted)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    border:0;background:var(--chip);font-size:1.05rem;padding:12px 16px;border-radius:999px;min-width:58px;
+    transition:background .15s
+  }
+  .chip:hover{background:var(--chip-hover)}
+  .chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);font-weight:650}
+  .custom{
+    display:flex;align-items:center;gap:6px;background:var(--chip);border-radius:999px;padding:0 16px 0 6px;
+  }
+  .custom.on{background:var(--accent);color:var(--accent-fg);font-weight:650}
+  .custom input{
+    width:4.4em;border:0;background:transparent;color:inherit;font:inherit;font-size:1.05rem;
+    padding:12px 4px 12px 10px;outline:none;text-align:right;-moz-appearance:textfield;user-select:text;
+  }
+  .custom input::placeholder{color:var(--muted)}
+  .custom.on input::placeholder{color:#6b5320}
+  .custom input::-webkit-inner-spin-button,.custom input::-webkit-outer-spin-button{-webkit-appearance:none}
+  .vol{display:flex;align-items:center;gap:12px}
+  .vol input{flex:1;accent-color:var(--accent)}
+  .go{
+    width:100%;max-width:460px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-fg);
+    font-size:1.35rem;font-weight:700;padding:18px;margin-top:6px
+  }
+  .go:active{transform:scale(.98)}
+  .hint{font-size:.8rem;color:var(--muted);text-align:center;max-width:460px}
+
+  /* Visual clock: gold disc that shrinks as time passes, numbers in the middle */
+  #clock{--d:min(86vw,58vh);position:relative;width:var(--d);height:var(--d)}
+  #disc{position:absolute;inset:0;width:100%;height:100%}
+  .side{display:flex;flex-direction:column;align-items:center;gap:18px}
+  @media (orientation:landscape) and (max-height:620px){
+    #run{flex-direction:row;gap:6vw;padding-top:12px;padding-bottom:12px}
+    #clock{--d:min(86vh,55vw)}
+  }
+  #time{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:calc(var(--d) * .115);font-weight:750;line-height:1;font-variant-numeric:tabular-nums;
+    letter-spacing:-.02em;transition:color .3s
+  }
+  #time.hot{color:var(--accent)}
+  @keyframes pulse{0%{transform:scale(1.08)}100%{transform:scale(1)}}
+  .pulse{animation:pulse .45s ease-out}
+  #sub{color:var(--muted);font-size:1rem;min-height:1.3em}
+  #wakeNote{color:var(--muted);font-size:.8rem;text-align:center;max-width:340px;opacity:.8}
+  .row{display:flex;gap:12px}
+  .ghost{
+    border:1.5px solid #3a3660;background:transparent;border-radius:999px;padding:12px 26px;font-size:1.05rem;
+  }
+  .ghost:hover{background:var(--chip)}
+  .ghost.small{padding:8px 14px;font-size:.9rem;white-space:nowrap}
+  #done h2{font-size:min(16vw,22vh);font-weight:800;line-height:1;text-align:center;color:var(--accent)}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+  #done.on h2{animation:pop .6s cubic-bezier(.2,.9,.3,1.2)}
+</style>
+</head>
+<body>
+
+<!-- Setup -->
+<section id="setup" class="screen on">
+  <h1>Get-Ready Timer</h1>
+
+  <div class="group">
+    <div class="label">How long?</div>
+    <div class="chips" id="durations">
+      <button class="chip" data-min="1">1</button>
+      <button class="chip" data-min="2">2</button>
+      <button class="chip" data-min="3">3</button>
+      <button class="chip" data-min="5">5</button>
+      <button class="chip" data-min="10">10</button>
+      <button class="chip" data-min="15">15</button>
+      <label class="custom" id="customWrap">
+        <input id="custom" type="number" inputmode="decimal" min="0.5" max="90" step="0.5" placeholder="other" aria-label="Custom minutes">
+        <span>min</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="label">Music</div>
+    <div class="chips" id="styles">
+      <button class="chip" data-style="epic">Epic</button>
+      <button class="chip" data-style="playful">Playful</button>
+      <button class="chip" data-style="arcade">Arcade</button>
+      <button class="chip" data-style="drums">Big drums</button>
+      <button class="chip" data-style="surprise">Surprise me 🎲</button>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="label">Seconds ticking</div>
+    <div class="chips" id="ticks">
+      <button class="chip" data-v="off">Off</button>
+      <button class="chip" data-v="clock">Clock</button>
+      <button class="chip" data-v="musical">Musical</button>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="label">Each full minute <span style="opacity:.7">· Count: 3 dings = 3 min left</span></div>
+    <div class="chips" id="marks">
+      <button class="chip" data-v="off">Off</button>
+      <button class="chip" data-v="count">Count</button>
+      <button class="chip" data-v="bell">Bell</button>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="label">Volume</div>
+    <div class="vol"><span aria-hidden="true">🔈</span><input id="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume"><span aria-hidden="true">🔊</span><button class="ghost small" id="testBtn">Test sound</button></div>
+  </div>
+
+  <button class="go" id="startBtn">Start</button>
+  <p class="hint">Keep this page open while it runs. On iPhone, make sure the ring/silent switch isn't muting sound.</p>
+</section>
+
+<!-- Running -->
+<section id="run" class="screen">
+  <div id="clock">
+    <canvas id="disc" aria-hidden="true"></canvas>
+    <div id="time">5:00</div>
+  </div>
+  <div class="side">
+    <div id="sub"></div>
+    <div id="wakeNote"></div>
+    <div class="row">
+      <button class="ghost" id="pauseBtn">Pause</button>
+      <button class="ghost" id="stopBtn">Stop</button>
+    </div>
+  </div>
+</section>
+
+<!-- Done -->
+<section id="done" class="screen">
+  <h2>Time to go!</h2>
+  <button class="ghost" id="againBtn">Done</button>
+</section>
+
+<script>
+/* =========================================================================
+   Music styles
+   Chords are [root offset from key, 'M'|'m']. Motifs are per bar of 16 steps:
+   [step, chord-tone index (0..5 across two octaves), length in steps].
+   th = intensity (0..1 through the timer) at which each layer comes in.
+   ========================================================================= */
+const STYLES = {
+  epic: {
+    label: 'Epic', key: 50, bpm: [80, 126], rev: 0.32, revSecs: 3.2,
+    progs: [
+      [[0,'m'],[-4,'M'],[3,'M'],[-2,'M']],
+      [[0,'m'],[5,'m'],[-4,'M'],[-5,'M']],
+    ],
+    th: { bass:.05, bass2:.5, arp:0, arp8:.12, arp16:.45, toms:.25, kick:.32, kick4:.8, snare:.5,
+          hat:.42, hat16:2, lead:.62, crash:.3 },
+    pad:  { type:'sawtooth', voices:2, detune:14, cut:[900,3400], gain:.05 },
+    bass: { type:'sawtooth', cut:380, fenv:2, gain:.3, sub:true, pattern:'epic' },
+    arp:  { type:'sawtooth', cut:2000, gain:.06, len:.55, rel:.08, lo:62, pat:[0,2,1,2,3,2,1,2] },
+    lead: { type:'sawtooth', voices:2, detune:9, cut:2400, fenv:1.6, gain:.11, atk:.05, rel:.3, vib:12, lo:65,
+            motif:[ [[0,3,6],[6,2,2],[8,4,6],[14,3,2]], [[0,5,4],[4,4,4],[8,3,8]] ] },
+    drum: { kick:.9, snare:'snare', snareGain:.5, hat:.07, toms:'timpani', roll:'snare', kickPat:[0,8] },
+    finale: 'timpani',
+  },
+  playful: {
+    label: 'Playful', key: 48, bpm: [100, 136], rev: 0.2, revSecs: 1.8,
+    progs: [
+      [[0,'M'],[-3,'m'],[5,'M'],[-5,'M']],
+      [[0,'M'],[7,'M'],[9,'m'],[5,'M']],
+    ],
+    th: { bass:.06, bass2:.45, arp:0, arp8:.12, arp16:.55, toms:null, kick:.3, kick4:.7, snare:.45,
+          hat:.38, hat16:.8, lead:.6, crash:.35 },
+    pad:  { type:'triangle', voices:2, detune:8, cut:[1200,4000], gain:.05 },
+    bass: { type:'square', cut:700, fenv:3, gain:.13, sub:false, pattern:'bounce' },
+    arp:  { type:'triangle', cut:5000, gain:.1, len:.4, rel:.14, lo:67, pat:[0,2,4,2,1,3,5,3] },
+    lead: { type:'square', voices:1, cut:3200, gain:.06, atk:.01, rel:.1, vib:14, lo:72, glock:true,
+            motif:[ [[0,3,2],[2,4,2],[4,5,2],[6,4,2],[8,3,3],[11,2,1],[12,3,4]],
+                    [[0,5,2],[3,4,1],[4,3,2],[6,2,2],[8,1,4],[12,2,4]] ] },
+    drum: { kick:.7, snare:'clap', snareGain:.45, hat:.06, toms:null, roll:'snare', kickPat:[0,8] },
+    finale: 'sparkle',
+  },
+  arcade: {
+    label: 'Arcade', key: 45, bpm: [112, 140], rev: 0.18, revSecs: 1.6,
+    progs: [
+      [[0,'m'],[-2,'M'],[-4,'M'],[-2,'M']],
+      [[0,'m'],[-4,'M'],[3,'M'],[-2,'M']],
+    ],
+    th: { bass:.15, bass2:.5, arp:0, arp8:0, arp16:.4, toms:null, kick:.28, kick4:.5, snare:.6,
+          hat:.45, hat16:.75, lead:.68, crash:.3 },
+    pad:  { type:'sawtooth', voices:3, detune:18, cut:[900,5000], gain:.05, pump:true },
+    bass: { type:'sawtooth', cut:600, fenv:3, gain:.2, sub:true, pattern:'pulse' },
+    arp:  { type:'square', cut:3500, gain:.05, len:.5, rel:.05, lo:64, pat:[0,1,2,3,4,3,2,1] },
+    lead: { type:'square', voices:2, detune:6, cut:3500, gain:.065, atk:.005, rel:.08, vib:0, lo:69,
+            motif:[ [[0,3,1],[2,3,1],[3,5,1],[6,4,2],[8,3,1],[10,2,1],[12,4,2],[14,5,2]],
+                    [[0,5,3],[3,4,3],[6,3,2],[8,2,4],[12,3,4]] ] },
+    drum: { kick:.9, snare:'clap', snareGain:.45, hat:.06, toms:null, roll:'snare', kickPat:[0,8] },
+    finale: 'arcade',
+  },
+  drums: {
+    label: 'Big drums', key: 52, bpm: [88, 118], rev: 0.3, revSecs: 2.8,
+    progs: [
+      [[0,'m'],[-4,'M'],[3,'M'],[-2,'M']],
+      [[0,'m'],[-4,'M'],[5,'m'],[-5,'M']],
+    ],
+    th: { bass:.2, bass2:.6, arp:0, arp8:.4, arp16:2, toms:.45, kick:.5, kick4:2, snare:.62,
+          hat:.7, hat16:2, lead:.82, crash:.45 },
+    pad:  { type:'triangle', voices:2, detune:10, cut:[1200,2600], gain:.06 },
+    bass: { type:'sine', cut:400, gain:.35, sub:false, pattern:'drone' },
+    arp:  { type:'sine', cut:8000, gain:.07, len:.3, rel:.7, lo:71, pat:[0,2,4,1,3,5] },
+    lead: { type:'sawtooth', voices:2, detune:8, cut:2000, fenv:1.5, gain:.1, atk:.08, rel:.4, vib:10, lo:62,
+            motif:[ [[0,3,10],[10,4,6]], [[0,5,8],[8,4,8]] ] },
+    drum: { kick:.9, snare:'snare', snareGain:.5, hat:.06, toms:'taiko', roll:'toms', kickPat:[0,10] },
+    finale: 'taiko',
+  },
+};
+const STYLE_KEYS = Object.keys(STYLES);
+
+/* =========================================================================
+   Engine: schedules everything on an AudioContext (live or offline).
+   Fixed 120 BPM so seconds ticks sit on the beat; the music builds by adding
+   layers, and the finale lands on a downbeat right at zero.
+   ========================================================================= */
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function createEngine(ctx, cfg) {
+  const S = STYLES[cfg.style];
+  const T = cfg.seconds;
+  const key = S.key + (cfg.transpose || 0);
+  const prog = S.progs[cfg.prog || 0];
+
+  // Tempo: fixed 120 BPM = exactly 2 beats per second, so clock ticks always land on a beat.
+  // The music is counted backwards from the end, so the last bar closes a 4-bar phrase right at 0:00
+  // (it may start part-way into a phrase).
+  const BPM = 120;
+  const tOf = p => p * 60 / BPM;                         // beats -> seconds
+  const totalSteps = Math.round(T * BPM / 15);           // 16th-note steps
+  const off = (64 - totalSteps % 64) % 64;
+  // The final build-up covers the last 10 s (5 bars); shorter for very short timers
+  const buildSteps = Math.max(16, Math.min(80, Math.floor(T * 0.35 * 8 / 16) * 16));
+  const rollStep = totalSteps - buildSteps;
+
+  // Audio graph
+  // master -> build (slow swell over the whole timer) -> compressor -> soft clipper -> volume -> out
+  const master = ctx.createGain(); master.gain.value = 0.45;
+  const build = ctx.createGain(); build.gain.value = 0.85;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 3;
+  comp.attack.value = 0.005; comp.release.value = 0.2;
+  const clip = ctx.createWaveShaper(); clip.oversample = '2x';
+  clip.curve = (() => { const n = 2048, c = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 4 - 2, a = Math.abs(x);
+      c[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }
+    return c; })();
+  const vol = ctx.createGain(); vol.gain.value = (cfg.volume ?? 0.8) * 0.92;
+  master.connect(build); build.connect(comp); comp.connect(clip); clip.connect(vol); vol.connect(ctx.destination);
+
+  const rev = ctx.createConvolver(); rev.buffer = impulse(S.revSecs);
+  const revIn = ctx.createGain(); revIn.gain.value = S.rev;
+  revIn.connect(rev); rev.connect(master);
+  const padBus = ctx.createGain(); padBus.connect(master);
+  const noise = noiseBuffer();
+
+  function noiseBuffer() {
+    const len = ctx.sampleRate * 2, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+  function impulse(secs) {
+    const len = Math.floor(ctx.sampleRate * secs), b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    return b;
+  }
+  function send(node, amt) {
+    if (!amt) return;
+    const g = ctx.createGain(); g.gain.value = amt; node.connect(g); g.connect(revIn);
+  }
+  function noiseSrc(t, dur) {
+    const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true;
+    s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
+    return s;
+  }
+
+  // ---- Instruments ----
+  function tone(t, midi, dur, o) {
+    const f = mtof(midi), end = t + dur, rel = o.rel ?? 0.2, atk = o.atk ?? 0.01;
+    const n = o.voices || 1, peak = (o.gain ?? 0.1) / Math.sqrt(n);
+    if (peak <= 0.0001) return;
+    const stopAt = end + rel * 1.8 + 0.05;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(peak, t + atk);
+    if (o.sus != null) env.gain.setTargetAtTime(peak * o.sus, t + atk, o.dec ?? 0.1);
+    env.gain.setTargetAtTime(0, Math.max(end, t + atk), rel / 3);
+
+    const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = o.q ?? 0.7;
+    const cut = o.cutoff ?? 6000;
+    if (o.fenv) {
+      filt.frequency.setValueAtTime(Math.min(cut * o.fenv, 16000), t);
+      filt.frequency.setTargetAtTime(cut, t, o.fdec ?? 0.08);
+    } else filt.frequency.setValueAtTime(cut, t);
+
+    let lg = null;
+    if (o.vib) {
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 5.2;
+      lg = ctx.createGain(); lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(o.vib, t + Math.min(0.4, dur));
+      lfo.connect(lg); lfo.start(t); lfo.stop(stopAt);
+    }
+    for (let i = 0; i < n; i++) {
+      const os = ctx.createOscillator(); os.type = o.type || 'sine'; os.frequency.value = f;
+      os.detune.value = n > 1 ? (i / (n - 1) - 0.5) * 2 * (o.detune || 0) : 0;
+      if (lg) lg.connect(os.detune);
+      os.connect(filt); os.start(t); os.stop(stopAt);
+    }
+    filt.connect(env); env.connect(o.dest || master);
+    send(env, o.rev);
+  }
+
+  function kick(t, g) {
+    if (g <= 0.001) return;
+    const o = ctx.createOscillator(), e = ctx.createGain();
+    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(e); e.connect(master); o.start(t); o.stop(t + 0.5);
+  }
+  function snare(t, g) {
+    if (g <= 0.001) return;
+    const s = noiseSrc(t, 0.25), hp = ctx.createBiquadFilter(), e = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 1200;
+    e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    s.connect(hp); hp.connect(e); e.connect(master); send(e, 0.25);
+    const o = ctx.createOscillator(), oe = ctx.createGain(); o.type = 'triangle';
+    o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.1);
+    oe.gain.setValueAtTime(g * 0.6, t); oe.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(oe); oe.connect(master); o.start(t); o.stop(t + 0.15);
+  }
+  function clap(t, g) {
+    if (g <= 0.001) return;
+    const s = noiseSrc(t, 0.25), bp = ctx.createBiquadFilter(), e = ctx.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 1.1;
+    e.gain.setValueAtTime(g, t); e.gain.setValueAtTime(g * .25, t + .008);
+    e.gain.setValueAtTime(g, t + .013); e.gain.setValueAtTime(g * .25, t + .021);
+    e.gain.setValueAtTime(g, t + .026); e.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    s.connect(bp); bp.connect(e); e.connect(master); send(e, 0.3);
+  }
+  function hat(t, g, dur = 0.05) {
+    if (g <= 0.001) return;
+    const s = noiseSrc(t, dur + 0.05), hp = ctx.createBiquadFilter(), e = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 7500;
+    e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(hp); hp.connect(e); e.connect(master);
+  }
+  function crash(t, g) {
+    const s = noiseSrc(t, 2.6), hp = ctx.createBiquadFilter(), e = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 4000;
+    e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + 2.5);
+    s.connect(hp); hp.connect(e); e.connect(master); send(e, 0.4);
+  }
+  function tom(t, midi, g, decay = 0.9) {
+    if (g <= 0.001) return;
+    const f = mtof(midi), o = ctx.createOscillator(), e = ctx.createGain();
+    o.frequency.setValueAtTime(f * 1.35, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+    e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    o.connect(e); e.connect(master); send(e, 0.35); o.start(t); o.stop(t + decay + 0.05);
+    const s = noiseSrc(t, 0.12), lp = ctx.createBiquadFilter(), ne = ctx.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = 500;
+    ne.gain.setValueAtTime(g * 0.5, t); ne.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    s.connect(lp); lp.connect(ne); ne.connect(master);
+  }
+  function boom(t, g) {
+    const o = ctx.createOscillator(), e = ctx.createGain();
+    o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(30, t + 1.6);
+    e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + 2.2);
+    o.connect(e); e.connect(master); o.start(t); o.stop(t + 2.3);
+  }
+  function riser(t0, t1, g) {
+    const s = noiseSrc(t0, t1 - t0), bp = ctx.createBiquadFilter(), e = ctx.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 3;
+    bp.frequency.setValueAtTime(300, t0); bp.frequency.exponentialRampToValueAtTime(7000, t1);
+    e.gain.setValueAtTime(0.0001, t0); e.gain.exponentialRampToValueAtTime(g, t1 - 0.02);
+    e.gain.linearRampToValueAtTime(0, t1);
+    s.connect(bp); bp.connect(e); e.connect(master); send(e, 0.3);
+  }
+
+  // ---- Harmony helpers ----
+  const chordTones = ch => (ch[1] === 'm' ? [0, 3, 7] : [0, 4, 7]).map(x => key + ch[0] + x);
+  const inWindow = (notes, lo) => notes.map(n => ((n - lo) % 12 + 12) % 12 + lo).sort((a, b) => a - b);
+  const ext = (notes, lo) => { const w = inWindow(notes, lo); return w.concat(w.map(n => n + 12)); };
+  const fade = (I, th) => th == null ? 0 : th <= 0 ? 1 : clamp((I - th) / 0.06, 0, 1);
+
+  const BASS = {
+    epic:   (I, hi) => hi ? [[0,0,2],[2,0,2],[4,12,2],[6,0,2],[8,0,2],[10,0,2],[12,12,2],[14,0,2]] : [[0,0,16]],
+    bounce: (I, hi) => hi ? [[0,0,2],[3,12,1],[4,7,2],[6,12,1],[8,0,2],[11,12,1],[12,7,2],[14,12,1]] : [[0,0,3],[8,7,3]],
+    pulse:  (I, hi) => hi ? [...Array(16).keys()].filter(s => s % 4).map(s => [s, s % 2 ? 12 : 0, 1])
+                          : [[2,0,1],[6,0,1],[10,0,1],[14,0,1]],
+    drone:  (I, hi) => hi ? [[0,0,3],[3,0,3],[8,0,3],[11,7,3]] : [[0,0,16]],
+  };
+
+  // ---- One 16th step ----
+  function playStep(s, t) {
+    const I = tOf(s / 4) / T;
+    const v = s + off, bar = v >> 4, st = v & 15;
+    const ch = prog[bar % 4], ct = chordTones(ch);
+    const stepDur = tOf((s + 1) / 4) - tOf(s / 4);
+    const barDur = s === 0 ? (16 - st) * stepDur : 16 * stepDur;
+    const th = S.th, D = S.drum;
+    const bassRoot = inWindow([key + ch[0]], 33)[0];
+
+    // Pad
+    if (st === 0 || s === 0) {
+      const p = S.pad, cut = lerp(p.cut[0], p.cut[1], I * I), g = p.gain * (0.5 + 0.5 * I);
+      const notes = inWindow(ct, 55);
+      if (I > 0.55) notes.push(notes[0] + 12);
+      for (const n of notes) tone(t, n, barDur, { type: p.type, voices: p.voices, detune: p.detune, cutoff: cut,
+        gain: g, atk: Math.min(0.8, barDur * 0.3), rel: 0.9, dest: padBus, rev: 0.5 });
+    }
+
+    // Bass
+    const fb = fade(I, th.bass);
+    if (fb > 0) {
+      const pat = BASS[S.bass.pattern](I, I >= th.bass2);
+      for (const [ps, iv, len] of pat) if (ps === st) {
+        const b = S.bass;
+        const g = b.gain * fb * (0.55 + 0.45 * I);
+        tone(t, bassRoot + iv, len * stepDur * 0.9, { type: b.type, cutoff: b.cut, fenv: b.fenv, gain: g, atk: 0.01, rel: 0.08 });
+        if (b.sub) tone(t, bassRoot + iv - (iv >= 12 ? 12 : 0) - 12, len * stepDur * 0.9, { type: 'sine', gain: g * 0.7, atk: 0.01, rel: 0.08 });
+      }
+    }
+
+    // Arpeggio
+    const fa = fade(I, th.arp);
+    if (fa > 0) {
+      const rate = I < th.arp8 ? 4 : I < th.arp16 ? 2 : 1;
+      if (st % rate === 0) {
+        const a = S.arp, notes = ext(ct, a.lo), idx = Math.floor(s / rate) % a.pat.length;
+        tone(t, notes[a.pat[idx]], stepDur * rate * a.len, { type: a.type, cutoff: a.cut, gain: a.gain * fa * (1.5 - 0.5 * I),
+          atk: 0.005, rel: a.rel, rev: 0.35 });
+      }
+    }
+
+    // Lead melody
+    const fl = fade(I, th.lead);
+    if (fl > 0) {
+      const L = S.lead, notes = ext(ct, L.lo);
+      for (const [ms, idx, len] of L.motif[bar % 2]) if (ms === st) {
+        tone(t, notes[idx], len * stepDur * 0.92, { type: L.type, voices: L.voices, detune: L.detune, cutoff: L.cut, fenv: L.fenv,
+          gain: L.gain * fl, atk: L.atk, rel: L.rel, vib: L.vib, rev: 0.4 });
+        if (L.glock) tone(t, notes[idx] + 12, 0.05, { type: 'sine', gain: 0.05 * fl, atk: 0.002, rel: 0.5, rev: 0.4 });
+      }
+    }
+
+    // Drums
+    const fk = fade(I, th.kick);
+    const kicks = (I >= th.kick4 || s >= rollStep) ? [0, 4, 8, 12] : D.kickPat;
+    if (fk > 0 && kicks.includes(st)) {
+      kick(t, D.kick * fk);
+      if (S.pad.pump) { padBus.gain.setValueAtTime(0.35, t); padBus.gain.linearRampToValueAtTime(1, t + stepDur * 3); }
+    }
+    const fs = fade(I, th.snare);
+    if (fs > 0 && (st === 4 || st === 12)) (D.snare === 'clap' ? clap : snare)(t, D.snareGain * fs);
+    const fh = fade(I, th.hat);
+    if (fh > 0) {
+      const every = I >= th.hat16 ? 1 : 2;
+      if (st % every === 0) hat(t, D.hat * fh * (st % 4 === 2 ? 1 : 0.6));
+    }
+    const ft = fade(I, th.toms);
+    if (ft > 0 && D.toms === 'timpani') {
+      if (st === 0) tom(t, bassRoot + 12, 0.5 * ft, 1.2);
+      if (I > 0.7 && st === 12) tom(t, bassRoot + 19, 0.4 * ft, 0.7);
+      if (I > 0.7 && st === 14) tom(t, bassRoot + 12, 0.45 * ft, 0.7);
+    }
+    if (ft > 0 && D.toms === 'taiko') {
+      const lvl = I >= th.toms + 0.33 ? [0,3,6,8,10,11,12,14] : I >= th.toms + 0.17 ? [0,6,8,11] : [0,8];
+      if (lvl.includes(st)) tom(t, st === 0 || st === 8 ? 38 : 45, 0.75 * ft, st === 0 ? 1.1 : 0.6);
+    }
+    if (st === 0 && s >= 16 && bar % 8 === 0 && I >= th.crash) crash(t, 0.25);
+
+    // Build to the end (about the last 10 s): rising whoosh + a drum roll that speeds up
+    if (s === rollStep) riser(t, t0 + T, 0.3);
+    if (s >= rollStep) {
+      const p = (s - rollStep) / (totalSteps - rollStep);
+      const every = p < 0.3 ? 4 : p < 0.6 ? 2 : 1;
+      if (st % every === 0) {
+        const g = 0.1 + 0.55 * p;
+        if (D.roll === 'toms') tom(t, st % 2 ? 45 : 41, g, 0.35); else snare(t, g);
+      }
+    }
+  }
+
+  // ---- The grand finale ----
+  function finale(t) {
+    const ct = chordTones(prog[0]), L = S.lead;
+    const bassRoot = inWindow([key + prog[0][0]], 33)[0];
+    boom(t, 0.8); kick(t, 1); crash(t, 0.55);
+    const notes = inWindow(ct, 52).concat(inWindow(ct, 64), [inWindow(ct, 76)[0]]);
+    for (const n of notes) tone(t, n, 2.6, { type: L.type === 'sine' ? 'sawtooth' : L.type, voices: 2, detune: 10,
+      cutoff: 3800, fenv: 1.8, fdec: 0.4, gain: 0.07, atk: 0.008, rel: 2.2, rev: 0.6 });
+    tone(t, bassRoot, 2.6, { type: 'sawtooth', cutoff: 500, gain: 0.25, atk: 0.008, rel: 1.6 });
+    tone(t, bassRoot - 12, 2.6, { type: 'sine', gain: 0.25, atk: 0.008, rel: 1.6 });
+    if (S.finale === 'timpani') { tom(t, bassRoot + 12, 0.8, 2.5); tom(t + 0.0, bassRoot + 7, 0.4, 2); }
+    if (S.finale === 'taiko') { tom(t, 36, 1, 2.2); tom(t, 43, 0.6, 1.4); }
+    if (S.finale === 'sparkle' || S.finale === 'arcade') {
+      const up = ext(ct, S.finale === 'sparkle' ? 72 : 69).concat([inWindow(ct, 72)[0] + 24]);
+      up.forEach((n, i) => tone(t + 0.05 + i * (S.finale === 'sparkle' ? 0.07 : 0.045), n, 0.08, {
+        type: S.finale === 'sparkle' ? 'sine' : 'square', cutoff: 6000, gain: S.finale === 'sparkle' ? 0.09 : 0.05,
+        atk: 0.002, rel: S.finale === 'sparkle' ? 0.9 : 0.15, rev: 0.5 }));
+    }
+  }
+
+  // A short bright "ding-ding" so you know the timer has started
+  function chime(t) {
+    const top = inWindow([key], 76)[0];
+    [[0, top], [0.14, top + 7]].forEach(([d, n]) => {
+      tone(t + d, n, 0.08, { type: 'sine', gain: 0.22, atk: 0.003, rel: 1.0, rev: 0.4 });
+      tone(t + d, n + 12, 0.05, { type: 'triangle', gain: 0.06, atk: 0.003, rel: 0.5 });
+    });
+  }
+
+  // ---- Seconds ticks & minute markers (on real clock seconds, not the music's beat) ----
+  function bell(t, midi, g, decay = 2.4) {
+    const f = mtof(midi);
+    for (const [r, a] of [[1, 1], [2, 0.45], [2.76, 0.3], [5.4, 0.12]]) {
+      const o = ctx.createOscillator(), e = ctx.createGain(); o.frequency.value = f * r;
+      const d = decay / Math.sqrt(r);
+      e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g * a, t + 0.004);
+      e.gain.exponentialRampToValueAtTime(0.0005, t + d);
+      o.connect(e); e.connect(master); send(e, 0.35); o.start(t); o.stop(t + d + 0.05);
+    }
+  }
+  function clockTick(t, hi, g) {
+    const s = noiseSrc(t, 0.05), bp = ctx.createBiquadFilter(), e = ctx.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = hi ? 3400 : 2300; bp.Q.value = 6;
+    e.gain.setValueAtTime(g, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+    s.connect(bp); bp.connect(e); e.connect(master);
+    const o = ctx.createOscillator(), oe = ctx.createGain(); o.frequency.value = hi ? 1900 : 1350;
+    oe.gain.setValueAtTime(g * 0.35, t); oe.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+    o.connect(oe); oe.connect(master); o.start(t); o.stop(t + 0.04);
+  }
+  const minor = prog[0][1] === 'm';
+  const scale = minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  const tickRoot = inWindow([key], 74)[0];
+  let quietUntil = 0;
+  function second(n) {            // n = seconds since start; remaining = T - n
+    const t = t0 + n, rem = T - n;
+    if (cfg.minutes !== 'off' && rem % 60 === 0) {
+      const m = rem / 60;
+      if (cfg.minutes === 'bell') { bell(t, tickRoot - 5, 0.22, 3); quietUntil = n + 1; }
+      else {
+        const count = Math.min(m, 20), gap = 0.5;   // on the beat
+        for (let i = 0; i < count; i++) bell(t + i * gap, tickRoot + 5, 0.16, 1.2);
+        quietUntil = n + Math.ceil(count * gap);
+      }
+      return;
+    }
+    if (cfg.ticks === 'off' || n <= quietUntil) return;
+    const last = rem <= 10, p = last ? (10 - rem) / 9 : 0;     // 0..1 across the last 10 s
+    const g = last ? 0.09 * (1.6 + 2.6 * p) : 0.09;
+    if (cfg.ticks === 'clock') clockTick(t, n % 2 === 0, g);
+    else {
+      const deg = last ? (10 - rem) : (n % 2 ? 4 : 0);        // last 10 s: climb up the scale
+      const midi = tickRoot + scale[deg % 7] + 12 * Math.floor(deg / 7);
+      tone(t, midi, 0.03, { type: 'sine', gain: g * 1.4, atk: 0.002, rel: last ? 0.25 : 0.12, rev: 0.25 });
+      tone(t, midi + 12, 0.02, { type: 'triangle', gain: g * 0.3, atk: 0.002, rel: 0.06 });
+    }
+  }
+
+  // ---- Scheduling ----
+  let t0 = 0, step = 0, sec = 1;
+  return {
+    T, totalSteps, label: S.label, chime,
+    start(at) {
+      t0 = at; step = 0; sec = 1; quietUntil = 0;
+      build.gain.setValueAtTime(0.85, at);
+      build.gain.linearRampToValueAtTime(1, at + T);
+    },
+    endAt() { return t0 + T; },
+    pump(horizon) {
+      while (step <= totalSteps && t0 + tOf(step / 4) < horizon) {
+        const t = t0 + tOf(step / 4);
+        if (step < totalSteps) playStep(step, t); else finale(t);
+        step++;
+      }
+      while (sec < T && t0 + sec < horizon) second(sec++);
+    },
+    setVolume(v) { vol.gain.setTargetAtTime(v * 0.92, ctx.currentTime, 0.05); },
+  };
+}
+
+/* =========================================================================
+   App
+   ========================================================================= */
+const $ = id => document.getElementById(id);
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem('getReadyTimer') || '{}'); } catch { return {}; } },
+  set(v) { try { localStorage.setItem('getReadyTimer', JSON.stringify(v)); } catch {} },
+};
+const saved = store.get();
+const state = { minutes: saved.minutes || 5, custom: !!saved.custom, style: saved.style || 'epic', volume: saved.volume ?? 1,
+  ticks: saved.ticks || 'clock', marks: saved.marks || 'count' };
+
+let ctx = null, eng = null, iv = 0, raf = 0, wakeLock = null, running = false, lastShown = -1, closeTimer = 0;
+
+function fmt(sec) { const m = Math.floor(sec / 60), s = sec % 60; return m + ':' + String(s).padStart(2, '0'); }
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
+function save() { store.set(state); }
+
+function renderSetup() {
+  for (const b of $('durations').querySelectorAll('.chip'))
+    b.setAttribute('aria-pressed', String(!state.custom && +b.dataset.min === state.minutes));
+  $('customWrap').classList.toggle('on', state.custom);
+  if (state.custom && !$('custom').value) $('custom').value = state.minutes;
+  for (const [id, k] of [['ticks', 'ticks'], ['marks', 'marks']])
+    for (const b of $(id).querySelectorAll('.chip')) b.setAttribute('aria-pressed', String(b.dataset.v === state[k]));
+  for (const b of $('styles').querySelectorAll('.chip'))
+    b.setAttribute('aria-pressed', String(b.dataset.style === state.style));
+  $('vol').value = state.volume;
+  $('startBtn').textContent = 'Start · ' + fmt(Math.round(state.minutes * 60));
+}
+
+$('durations').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  state.minutes = +b.dataset.min; state.custom = false; $('custom').value = '';
+  save(); renderSetup();
+});
+$('custom').addEventListener('input', () => {
+  const v = parseFloat($('custom').value);
+  if (v >= 0.5 && v <= 90) { state.minutes = Math.round(v * 60) / 60; state.custom = true; save(); renderSetup(); }
+});
+$('styles').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  state.style = b.dataset.style; save(); renderSetup();
+});
+for (const [id, k] of [['ticks', 'ticks'], ['marks', 'marks']])
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    state[k] = b.dataset.v; save(); renderSetup();
+  });
+$('vol').addEventListener('input', () => {
+  state.volume = +$('vol').value; save();
+  if (eng) eng.setVolume(state.volume);
+});
+
+// Keep the screen awake while the timer runs (Screen Wake Lock API; needs https, e.g. GitHub Pages)
+async function requestWake() {
+  let ok = !!wakeLock;
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+      ok = true;
+    }
+  } catch {}
+  $('wakeNote').textContent = ok ? '' : "This browser won't keep the screen on — open the page in Chrome or Safari over https.";
+}
+function releaseWake() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) requestWake(); });
+
+async function start() {
+  clearTimeout(closeTimer); teardown();
+  let style = state.style, transpose = 0, prog = 0, sub;
+  if (style === 'surprise') {
+    style = STYLE_KEYS[Math.floor(Math.random() * STYLE_KEYS.length)];
+    transpose = Math.floor(Math.random() * 6) - 2;
+    prog = Math.random() < 0.5 ? 0 : 1;
+    sub = '🎲 ' + STYLES[style].label;
+  } else sub = STYLES[style].label;
+
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC({ latencyHint: 'playback' });
+  try { await ctx.resume(); } catch {}
+
+  const seconds = Math.round(state.minutes * 60);
+  eng = createEngine(ctx, { style, seconds, transpose, prog, volume: state.volume, ticks: state.ticks, minutes: state.marks });
+  eng.start(ctx.currentTime + 0.2);
+  eng.pump(ctx.currentTime + 1.6);
+  iv = setInterval(() => eng && ctx && eng.pump(ctx.currentTime + 1.6), 200);
+
+  running = true; lastShown = -1;
+  $('sub').textContent = sub; $('pauseBtn').textContent = 'Pause';
+  $('time').classList.remove('hot');
+  show('run'); requestWake(); tick();
+}
+
+// ---- Visual clock ----
+const disc = $('disc'), dctx = disc.getContext('2d');
+function sizeDisc() {
+  const r = disc.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(r.width * dpr);
+  if (w && disc.width !== w) { disc.width = w; disc.height = w; }
+}
+window.addEventListener('resize', () => { sizeDisc(); if (eng && ctx) drawDisc(clamp((eng.endAt() - ctx.currentTime) / eng.T, 0, 1), eng.T); });
+function drawDisc(frac, T) {
+  sizeDisc();
+  const W = disc.width; if (!W) return;
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue('--accent').trim(), track = css.getPropertyValue('--chip').trim();
+  const bg = css.getPropertyValue('--bg').trim(), muted = css.getPropertyValue('--muted').trim();
+  const c = W / 2, R = W * 0.43, hub = R * 0.5, top = -Math.PI / 2, d = dctx;
+  d.clearRect(0, 0, W, W);
+  // empty face
+  d.beginPath(); d.arc(c, c, R, 0, Math.PI * 2); d.fillStyle = track; d.fill();
+  // remaining time: from the sweeping edge, clockwise round to 12 o'clock
+  if (frac > 0) {
+    d.beginPath(); d.moveTo(c, c);
+    d.arc(c, c, R, top + Math.PI * 2 * (1 - frac), top + Math.PI * 2);
+    d.closePath(); d.fillStyle = accent; d.fill();
+  }
+  // centre hub for the numbers
+  d.beginPath(); d.arc(c, c, hub, 0, Math.PI * 2); d.fillStyle = bg; d.fill();
+  // marks round the edge: big ones each minute; smaller in between (15/30 s for short timers)
+  const step = T <= 120 ? 15 : T <= 300 ? 30 : T <= 1800 ? 60 : 300,
+        major = T <= 300 ? 60 : T <= 1800 ? 300 : 900;
+  d.lineCap = 'round'; d.strokeStyle = muted;
+  for (let s = 0; s < T - 0.01; s += step) {
+    const a = top + Math.PI * 2 * s / T, big = s % major === 0;
+    const r1 = R + W * 0.025, r2 = R + W * (big ? 0.06 : 0.045);
+    d.lineWidth = W * (big ? 0.012 : 0.007);
+    d.beginPath(); d.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+    d.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2); d.stroke();
+  }
+}
+
+function tick() {
+  if (!running) return;
+  const rem = eng.endAt() - ctx.currentTime;
+  drawDisc(clamp(rem / eng.T, 0, 1), eng.T);
+  if (rem <= 0) return finish();
+  const sec = Math.ceil(rem);
+  if (sec !== lastShown) {
+    lastShown = sec;
+    const el = $('time'); el.textContent = fmt(sec);
+    document.title = fmt(sec) + ' · Get-Ready Timer';
+    if (sec <= 10) {
+      el.classList.add('hot');
+      el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+    }
+  }
+  raf = requestAnimationFrame(tick);
+}
+
+function finish() {
+  running = false; cancelAnimationFrame(raf); clearInterval(iv); iv = 0;
+  document.title = 'Time to go! · Get-Ready Timer';
+  show('done'); releaseWake();
+  const c = ctx; closeTimer = setTimeout(() => { if (ctx === c) teardown(); }, 7000);
+}
+
+function teardown() {
+  running = false; cancelAnimationFrame(raf); clearInterval(iv); iv = 0;
+  if (ctx) { try { ctx.close(); } catch {} }
+  ctx = null; eng = null;
+  document.title = 'Get-Ready Timer';
+}
+
+$('startBtn').addEventListener('click', start);
+$('testBtn').addEventListener('click', () => {
+  if (running) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  const AC = window.AudioContext || window.webkitAudioContext, c = new AC();
+  c.resume().catch(() => {});
+  const e = createEngine(c, { style: 'playful', seconds: 30, volume: state.volume });
+  e.chime(c.currentTime + 0.05);
+  setTimeout(() => c.close().catch(() => {}), 2500);
+});
+$('run').addEventListener('click', () => { if (running) requestWake(); });
+$('pauseBtn').addEventListener('click', async () => {
+  if (!ctx) return;
+  if (ctx.state === 'running') { await ctx.suspend(); $('pauseBtn').textContent = 'Resume'; $('sub').dataset.prev = $('sub').textContent; $('sub').textContent = 'Paused'; }
+  else { await ctx.resume(); $('pauseBtn').textContent = 'Pause'; $('sub').textContent = $('sub').dataset.prev || ''; }
+});
+$('stopBtn').addEventListener('click', () => { teardown(); releaseWake(); show('setup'); renderSetup(); });
+$('againBtn').addEventListener('click', () => { teardown(); show('setup'); renderSetup(); });
+
+renderSetup();
+</script>
+</body>
+</html>
